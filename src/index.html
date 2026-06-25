@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>ChibiClaude</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:280px;height:420px;overflow:hidden;background:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;user-select:none}
+
+  #app{
+    width:280px;height:420px;
+    background:linear-gradient(160deg,#0d0d1a 0%,#141428 60%,#1a1030 100%);
+    border-radius:20px;border:1.5px solid #2a2a4a;
+    box-shadow:0 8px 32px rgba(0,0,0,0.6),0 0 0 1px #111;
+    display:flex;flex-direction:column;overflow:hidden;position:relative;
+  }
+
+  #titlebar{
+    height:30px;background:rgba(255,255,255,0.04);
+    border-bottom:1px solid rgba(255,255,255,0.06);
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 10px;cursor:grab;-webkit-app-region:drag;flex-shrink:0;
+  }
+  #title-text{font-size:10px;font-weight:600;color:#8888bb;letter-spacing:.4px}
+  .win-btn{width:11px;height:11px;border-radius:50%;border:none;cursor:pointer;-webkit-app-region:no-drag}
+  #btn-close{background:#E24B4A}
+  #btn-min{background:#FAC775}
+  #win-btns{display:flex;gap:5px;-webkit-app-region:no-drag}
+
+  #canvas-wrap{display:flex;justify-content:center;padding:6px 0 2px;flex-shrink:0;position:relative}
+  #gc{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+  #state-badge{position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-size:9px;font-weight:600;color:#aac;background:rgba(0,0,0,0.5);padding:2px 8px;border-radius:6px;white-space:nowrap}
+
+  #bar-wrap{padding:0 14px;flex-shrink:0}
+  #bar-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:3px}
+  .bar-l{font-size:9px;color:#6666aa}
+  .bar-p{font-size:10px;font-weight:700;color:#aaaddd}
+  #bar-track{height:7px;background:#1e1e3a;border-radius:4px;overflow:hidden}
+  #bar-fill{height:100%;border-radius:4px;transition:width .4s,background .4s;width:0%}
+
+  #stats{display:flex;gap:4px;padding:5px 10px;flex-shrink:0}
+  .stat{flex:1;background:rgba(255,255,255,0.04);border-radius:6px;padding:4px;text-align:center;border:1px solid rgba(255,255,255,0.06)}
+  .stat-l{font-size:8px;color:#6666aa;margin-bottom:1px}
+  .stat-v{font-size:12px;font-weight:600;color:#ccceee}
+
+  #models{display:flex;gap:5px;padding:0 10px;flex-shrink:0}
+  .mbtn{flex:1;padding:4px 0;border-radius:7px;border:1.5px solid #2a2a4a;background:transparent;cursor:pointer;font-size:10px;font-weight:600;color:#8888aa;transition:all .15s;-webkit-app-region:no-drag}
+
+  #gender{display:flex;gap:5px;padding:4px 10px;flex-shrink:0}
+  .gbtn{flex:1;padding:3px 0;border-radius:7px;border:1.5px solid #2a2a4a;background:transparent;cursor:pointer;font-size:10px;color:#6666aa;transition:all .15s;-webkit-app-region:no-drag}
+  .gbtn.on{background:rgba(255,255,255,0.06);color:#ccceee;border-color:#4a4a7a}
+
+  #launch-bar{
+    margin:3px 10px;padding:5px 8px;border-radius:7px;
+    background:rgba(50,200,100,0.08);border:1px solid rgba(50,200,100,0.2);
+    font-size:9px;color:#50cc70;display:flex;align-items:center;gap:6px;
+    flex-shrink:0;cursor:pointer;-webkit-app-region:no-drag;
+  }
+  #launch-bar:hover{background:rgba(50,200,100,0.15)}
+  #launch-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+  .dot-on{background:#50cc70;box-shadow:0 0 6px #50cc70}
+  .dot-off{background:#aa4444;box-shadow:0 0 6px #aa4444}
+
+  #bottom-row{display:flex;gap:5px;padding:3px 10px 8px;flex-shrink:0}
+  .bbtn{
+    flex:1;padding:4px;border-radius:7px;
+    background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);
+    color:#6666aa;font-size:9px;cursor:pointer;-webkit-app-region:no-drag;
+    text-align:center;
+  }
+  .bbtn:hover{background:rgba(255,255,255,0.08);color:#aac}
+
+  /* Debug panel */
+  #debug{
+    display:none;position:absolute;top:30px;left:0;right:0;bottom:0;
+    background:rgba(0,0,0,0.92);z-index:100;padding:10px;
+    font-family:'Courier New',monospace;font-size:9px;color:#50cc70;
+    overflow-y:auto;
+  }
+  #debug.show{display:block}
+  #debug h3{color:#aac;font-size:10px;margin-bottom:6px}
+  .dline{margin-bottom:2px;line-height:1.3}
+  .dkey{color:#8888cc}
+  .dval{color:#50cc70}
+
+  @keyframes critPulse{0%,100%{box-shadow:0 8px 32px rgba(0,0,0,.6)}50%{box-shadow:0 8px 32px rgba(226,75,74,.3),0 0 0 2px #E24B4A}}
+  .crit{animation:critPulse 1s infinite}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="titlebar">
+    <div id="win-btns">
+      <button class="win-btn" id="btn-close" onclick="window.claudeApp.closeApp()"></button>
+      <button class="win-btn" id="btn-min" onclick="window.claudeApp.minimizeApp()"></button>
+    </div>
+    <span id="title-text">🏋️ CHIBI CLAUDE</span>
+    <span style="width:36px"></span>
+  </div>
+
+  <div id="canvas-wrap">
+    <canvas id="gc" width="96" height="108" style="width:230px;height:259px"></canvas>
+    <div id="state-badge">Ready to lift! 💪</div>
+  </div>
+
+  <div id="bar-wrap">
+    <div id="bar-row"><span class="bar-l">Session</span><span class="bar-p" id="pct">0%</span></div>
+    <div id="bar-track"><div id="bar-fill"></div></div>
+  </div>
+
+  <div id="stats">
+    <div class="stat"><div class="stat-l">model</div><div class="stat-v" id="sv-m">—</div></div>
+    <div class="stat"><div class="stat-l">tokens</div><div class="stat-v" id="sv-t">0</div></div>
+    <div class="stat"><div class="stat-l">in / out</div><div class="stat-v" id="sv-io">0 / 0</div></div>
+    <div class="stat"><div class="stat-l">msgs</div><div class="stat-v" id="sv-c">0</div></div>
+  </div>
+
+  <div id="models">
+    <button class="mbtn" id="mb-h" onclick="setModel('haiku')">Haiku</button>
+    <button class="mbtn" id="mb-s" onclick="setModel('sonnet')">Sonnet</button>
+    <button class="mbtn" id="mb-o" onclick="setModel('opus')">Opus</button>
+  </div>
+
+  <div id="gender">
+    <button class="gbtn on" id="gm" onclick="setChar('m')">♂ Male</button>
+    <button class="gbtn" id="gf" onclick="setChar('f')">♀ Female</button>
+  </div>
+
+  <div id="launch-bar" onclick="copyCmd()" title="Click to copy launch command">
+    <div id="launch-dot" class="dot-off"></div>
+    <span id="launch-text">Waiting for Claude Code...</span>
+  </div>
+
+  <div id="bottom-row">
+    <button class="bbtn" onclick="doReset()">↺ Reset</button>
+    <button class="bbtn" onclick="toggleDebug()">🐛 Debug</button>
+  </div>
+
+  <div id="debug">
+    <h3>🐛 Debug Log (press D or click Debug to close)</h3>
+    <div id="debug-log"></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════════
+const MAX={haiku:4000,sonnet:8000,opus:12000};
+const MC={
+  haiku:{shirt:'#378ADD',shirtD:'#185FA5',shirtH:'#85B7EB',pants:'#1a3a6e',pantsD:'#0c2448',plate:'#378ADD',plateD:'#185FA5',plateH:'#85B7EB',bar:'#ccc',sweat:'#85B7EB',spark:'#FAC775',btnBg:'#0d2a4a',btnC:'#85B7EB',btnB:'#185FA5'},
+  sonnet:{shirt:'#EF9F27',shirtD:'#BA7517',shirtH:'#FAC775',pants:'#4a2800',pantsD:'#2e1800',plate:'#EF9F27',plateD:'#BA7517',plateH:'#FAC775',bar:'#ccc',sweat:'#FAC775',spark:'#E24B4A',btnBg:'#2a1a00',btnC:'#FAC775',btnB:'#BA7517'},
+  opus:{shirt:'#7F77DD',shirtD:'#534AB7',shirtH:'#CECBF6',pants:'#2a1a5e',pantsD:'#1a0e3e',plate:'#7F77DD',plateD:'#534AB7',plateH:'#CECBF6',bar:'#ccc',sweat:'#CECBF6',spark:'#FAC775',btnBg:'#1a0a3a',btnC:'#CECBF6',btnB:'#534AB7'}
+};
+
+let model='sonnet',chr='m',tokens=0,inTok=0,outTok=0,msgs=0,dead=false,tick=0,timer=null,connected=false;
+let debugLogs=[];
+
+const cv=document.getElementById('gc');
+const cx=cv.getContext('2d');
+cx.imageSmoothingEnabled=false;
+
+const SKIN='#FFCBA4',SKIND='#E8A882',SKINN='#D4906A',SKINDD='#B8704A';
+const HAIR_M='#2a1a0a',HAIRH_M='#5a3a1a';
+const HAIR_F='#c0306a',HAIRH_F='#e060a0',HAIRD_F='#901050';
+const EYE_M='#1a3a6a',EYE_F='#6a1a4a';
+const CHEEK='#F4A0A0',WHITE='#ffffff',BLACK='#111111',SHOE='#222233';
+
+function r(x,y,w,h,c){cx.fillStyle=c;cx.fillRect(x,y,w,h);}
+function getPct(){return Math.min(tokens/MAX[model],1);}
+function getState(){
+  if(dead)return'dead';const p=getPct();
+  if(p<0.3)return'easy';if(p<0.6)return'moderate';if(p<0.85)return'struggle';return'critical';
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  DRAWING (same chibi sprites)
+// ═══════════════════════════════════════════════════════════════
+function drawBarbell(ox,barY,pw,ph,pal){
+  r(ox-26,barY,52,3,pal.bar);r(ox-26,barY+1,52,1,'#999');
+  const hph=Math.round(ph/2);
+  r(ox-26-pw,barY-hph,pw,ph,pal.plateD);r(ox-25-pw,barY-hph+1,pw-2,ph-2,pal.plate);r(ox-24-pw,barY-hph+2,1,ph-4,pal.plateH);
+  r(ox+26,barY-hph,pw,ph,pal.plateD);r(ox+27,barY-hph+1,pw-2,ph-2,pal.plate);r(ox+28,barY-hph+2,1,ph-4,pal.plateH);
+}
+function drawEffects(state,pal,ox,headY,barY,ph){
+  if(state==='struggle'||state==='critical'){
+    const sw=pal.sweat;
+    r(ox-17,headY+3,3,1,sw);r(ox-18,headY+5,2,2,sw);r(ox-19,headY+8,1,2,sw);
+    if(state==='critical'){
+      r(ox+14,headY+3,3,1,sw);r(ox+16,headY+5,2,2,sw);r(ox+18,headY+8,1,2,sw);
+      r(ox-15,headY-4,3,1,sw);r(ox-16,headY-7,2,2,sw);r(ox+12,headY-4,3,1,sw);r(ox+13,headY-7,2,2,sw);
+    }
+  }
+  if(state==='critical'&&tick%8<4){
+    const sp=pal.spark;
+    r(ox-31,barY-2,4,2,sp);r(ox-34,barY-5,2,2,sp);r(ox-32,barY-8,2,1,sp);r(ox-33,barY-2,1,1,WHITE);
+    r(ox+27,barY-2,4,2,sp);r(ox+32,barY-5,2,2,sp);r(ox+30,barY-8,2,1,sp);r(ox+33,barY-2,1,1,WHITE);
+  }
+}
+function drawMale(state,pal){
+  const ox=48+(state==='critical'?(tick%4<2?1:-1):state==='struggle'&&tick%8<3?1:0);
+  const sq={easy:0,moderate:3,struggle:7,critical:11}[state]||0;
+  const blink=tick%55<3;
+  const barY=20+Math.round(sq*0.4);
+  const pw={easy:5,moderate:7,struggle:10,critical:13}[state]||5;
+  const ph={easy:10,moderate:14,struggle:18,critical:24}[state]||10;
+  drawBarbell(ox,barY,pw,ph,pal);
+  const headY=barY+6+sq;
+  r(ox-12,headY,24,22,SKIN);r(ox-11,headY+22,22,2,SKIND);r(ox-12,headY,1,22,SKIND);r(ox+11,headY,1,22,SKIND);r(ox-13,headY+5,1,12,SKIND);r(ox+12,headY+5,1,12,SKIND);
+  r(ox-12,headY-4,26,6,HAIR_M);r(ox-14,headY,2,9,HAIR_M);r(ox+12,headY,2,9,HAIR_M);r(ox-10,headY-3,5,1,HAIRH_M);r(ox-3,headY-3,4,1,HAIRH_M);
+  if(!blink){
+    if(state==='easy'||state==='moderate'){
+      r(ox-8,headY+8,6,7,WHITE);r(ox+2,headY+8,6,7,WHITE);r(ox-7,headY+9,4,5,EYE_M);r(ox+3,headY+9,4,5,EYE_M);r(ox-6,headY+9,2,2,WHITE);r(ox+4,headY+9,2,2,WHITE);r(ox-8,headY+8,6,1,BLACK);r(ox+2,headY+8,6,1,BLACK);
+      if(state==='moderate'){r(ox-9,headY+7,7,1,BLACK);r(ox+2,headY+7,7,1,BLACK);}
+      r(ox-3,headY+17,6,1,BLACK);r(ox-2,headY+18,4,1,BLACK);
+    }else if(state==='struggle'){
+      r(ox-8,headY+8,6,6,WHITE);r(ox+2,headY+8,6,6,WHITE);r(ox-7,headY+9,4,4,'#cc2200');r(ox+3,headY+9,4,4,'#cc2200');r(ox-6,headY+9,2,2,'#ff6644');r(ox+4,headY+9,2,2,'#ff6644');r(ox-9,headY+7,8,2,BLACK);r(ox+1,headY+7,8,2,BLACK);r(ox-4,headY+17,8,2,BLACK);r(ox-3,headY+18,6,1,WHITE);
+    }else{
+      r(ox-8,headY+7,14,2,'#E24B4A');r(ox-8,headY+8,6,6,WHITE);r(ox+2,headY+8,6,6,WHITE);r(ox-7,headY+9,4,4,'#E24B4A');r(ox+3,headY+9,4,4,'#E24B4A');r(ox-6,headY+9,2,2,'#ff9999');r(ox+4,headY+9,2,2,'#ff9999');r(ox-4,headY+17,8,3,BLACK);r(ox-3,headY+18,6,1,'#ff4444');
+    }
+  }else{r(ox-8,headY+11,6,1,EYE_M);r(ox+2,headY+11,6,1,EYE_M);}
+  r(ox-4,headY+10,2,1,CHEEK);r(ox+2,headY+10,2,1,CHEEK);
+  r(ox-15,headY+19,4,13,SKIN);r(ox-16,headY+19,1,13,SKIND);r(ox+11,headY+19,4,13,SKIN);r(ox+14,headY+19,1,13,SKIND);
+  const torsoY=headY+22;const torsoH=14-Math.round(sq*0.3);
+  r(ox-10,torsoY,20,torsoH,pal.shirt);r(ox-10,torsoY,1,torsoH,pal.shirtD);r(ox+9,torsoY,1,torsoH,pal.shirtD);r(ox-9,torsoY,2,4,pal.shirtH);r(ox-10,torsoY+torsoH-1,20,1,pal.shirtD);
+  const legY=torsoY+torsoH;const legH=12+sq;
+  r(ox-10,legY,8,legH,pal.pants);r(ox-10,legY,1,legH,pal.pantsD);r(ox-3,legY,1,legH,pal.pantsD);r(ox+2,legY,8,legH,pal.pants);r(ox+9,legY,1,legH,pal.pantsD);
+  r(ox-11,legY+legH,9,5,SHOE);r(ox-12,legY+legH+1,3,4,SHOE);r(ox+2,legY+legH,9,5,SHOE);r(ox+10,legY+legH+1,3,4,SHOE);
+  drawEffects(state,pal,ox,headY,barY,ph);
+  cx.font='bold 6px monospace';cx.fillStyle='#ccc';cx.textAlign='center';cx.fillText(Math.round(getPct()*250)+'kg',ox,barY-Math.round(ph/2)-3);
+}
+function drawFemale(state,pal){
+  const ox=48+(state==='critical'?(tick%4<2?1:-1):state==='struggle'&&tick%8<3?1:0);
+  const sq={easy:0,moderate:3,struggle:7,critical:11}[state]||0;
+  const blink=tick%55<3;const barY=20+Math.round(sq*0.4);
+  const pw={easy:5,moderate:7,struggle:10,critical:13}[state]||5;
+  const ph={easy:10,moderate:14,struggle:18,critical:24}[state]||10;
+  drawBarbell(ox,barY,pw,ph,pal);
+  const headY=barY+7+sq;
+  r(ox-11,headY,22,21,SKIN);r(ox-10,headY+21,20,2,SKIND);r(ox-11,headY,1,21,SKIND);r(ox+10,headY,1,21,SKIND);r(ox-12,headY+4,1,12,SKIND);r(ox+11,headY+4,1,12,SKIND);
+  r(ox-11,headY-5,24,8,HAIR_F);r(ox-13,headY,2,24,HAIR_F);r(ox+11,headY,2,24,HAIR_F);r(ox-14,headY+4,2,18,HAIRD_F);r(ox+12,headY+4,2,18,HAIRD_F);r(ox-10,headY-4,4,1,HAIRH_F);r(ox-4,headY-4,4,1,HAIRH_F);r(ox+2,headY-4,3,1,HAIRH_F);r(ox-12,headY+20,3,7,HAIR_F);r(ox+9,headY+20,3,7,HAIR_F);
+  if(!blink){
+    if(state==='easy'||state==='moderate'){
+      r(ox-8,headY+7,7,8,WHITE);r(ox+1,headY+7,7,8,WHITE);r(ox-7,headY+8,5,6,EYE_F);r(ox+2,headY+8,5,6,EYE_F);r(ox-6,headY+8,2,2,WHITE);r(ox+3,headY+8,2,2,WHITE);r(ox-8,headY+7,7,1,BLACK);r(ox+1,headY+7,7,1,BLACK);
+      r(ox-10,headY+6,3,1,BLACK);r(ox-8,headY+5,6,1,BLACK);r(ox+2,headY+5,6,1,BLACK);r(ox+8,headY+6,3,1,BLACK);r(ox-9,headY+5,1,3,'#ff90c0');r(ox+8,headY+5,1,3,'#ff90c0');
+      if(state==='moderate'){r(ox-9,headY+6,8,1,BLACK);r(ox+1,headY+6,8,1,BLACK);}
+      r(ox-3,headY+16,2,1,BLACK);r(ox-2,headY+17,4,1,BLACK);r(ox+1,headY+16,2,1,BLACK);
+    }else if(state==='struggle'){
+      r(ox-8,headY+7,7,7,WHITE);r(ox+1,headY+7,7,7,WHITE);r(ox-7,headY+8,5,5,'#cc0044');r(ox+2,headY+8,5,5,'#cc0044');r(ox-6,headY+8,2,2,'#ff88aa');r(ox+3,headY+8,2,2,'#ff88aa');r(ox-9,headY+6,9,2,BLACK);r(ox,headY+6,9,2,BLACK);r(ox-3,headY+16,6,2,BLACK);r(ox-2,headY+17,4,1,WHITE);
+    }else{
+      r(ox-8,headY+6,16,2,'#E24B4A');r(ox-8,headY+7,7,7,WHITE);r(ox+1,headY+7,7,7,WHITE);r(ox-7,headY+8,5,5,'#E24B4A');r(ox+2,headY+8,5,5,'#E24B4A');r(ox-6,headY+8,2,2,'#ffaacc');r(ox+3,headY+8,2,2,'#ffaacc');r(ox-3,headY+16,6,3,BLACK);r(ox-2,headY+17,4,1,'#ff4444');
+    }
+  }else{r(ox-8,headY+10,7,1,EYE_F);r(ox+1,headY+10,7,1,EYE_F);}
+  r(ox-4,headY+9,2,1,CHEEK);r(ox+2,headY+9,2,1,CHEEK);
+  const armY=headY+18;r(ox-14,armY,3,13,SKIN);r(ox-15,armY,1,13,SKIND);r(ox+11,armY,3,13,SKIN);r(ox+13,armY,1,13,SKIND);
+  const torsoY=headY+21;const torsoH=13-Math.round(sq*0.3);
+  r(ox-9,torsoY,18,torsoH,pal.shirt);r(ox-9,torsoY,1,torsoH,pal.shirtD);r(ox+8,torsoY,1,torsoH,pal.shirtD);r(ox-8,torsoY,2,3,pal.shirtH);
+  const skirtY=torsoY+torsoH;r(ox-11,skirtY,22,6,pal.shirtD);r(ox-12,skirtY+1,24,4,pal.shirt);r(ox-13,skirtY+2,26,2,pal.shirtH);
+  const legY=skirtY+6;const legH=10+sq;
+  r(ox-7,legY,5,legH,SKINN);r(ox-7,legY,1,legH,SKINDD);r(ox+2,legY,5,legH,SKINN);r(ox+6,legY,1,legH,SKINDD);
+  r(ox-8,legY+legH,6,4,SHOE);r(ox-9,legY+legH+1,2,3,SHOE);r(ox+2,legY+legH,6,4,SHOE);r(ox+8,legY+legH+1,2,3,SHOE);r(ox-8,legY+legH+3,6,1,'#cc4488');r(ox+2,legY+legH+3,6,1,'#cc4488');
+  drawEffects(state,pal,ox,headY,barY,ph);
+  cx.font='bold 6px monospace';cx.fillStyle='#ccc';cx.textAlign='center';cx.fillText(Math.round(getPct()*250)+'kg',ox,barY-Math.round(ph/2)-3);
+}
+function drawDead(){
+  const pal=MC[model],ox=48;
+  r(8,60,80,3,pal.bar);r(8,61,80,1,'#999');r(4,48,9,26,pal.plateD);r(5,49,7,24,pal.plate);r(6,50,2,22,pal.plateH);r(83,48,9,26,pal.plateD);r(84,49,7,24,pal.plate);r(85,50,2,22,pal.plateH);
+  if(chr==='m'){r(ox-20,58,16,6,pal.pants);r(ox+4,58,16,6,pal.pants);r(ox-22,62,10,5,SHOE);r(ox+12,62,10,5,SHOE);r(ox-20,54,16,4,pal.shirt);r(ox+4,54,16,4,pal.shirt);r(ox-20,50,16,4,SKIN);r(ox+4,50,16,4,SKIN);r(ox-12,38,24,14,SKIN);r(ox-12,37,26,4,HAIR_M);r(ox-13,38,1,8,HAIR_M);r(ox+12,38,1,8,HAIR_M);
+  }else{r(ox-20,58,16,6,SKINN);r(ox+4,58,16,6,SKINN);r(ox-22,62,10,5,SHOE);r(ox+12,62,10,5,SHOE);r(ox-22,51,44,7,pal.shirt);r(ox-12,38,22,14,SKIN);r(ox-12,37,24,5,HAIR_F);r(ox-14,38,2,15,HAIR_F);r(ox+12,38,2,15,HAIR_F);}
+  r(ox-6,44,4,2,'#E24B4A');r(ox+2,44,4,2,'#E24B4A');r(ox-4,49,8,2,BLACK);r(ox-3,50,6,1,'#ff4444');
+  cx.font='bold 8px monospace';cx.fillStyle='#E24B4A';cx.textAlign='center';cx.fillText('RIP',ox,32);
+  cx.font='5px monospace';cx.fillStyle='#666';cx.fillText('token overload',ox,105);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  LOOP
+// ═══════════════════════════════════════════════════════════════
+function frame(){
+  tick++;cx.clearRect(0,0,96,108);
+  const state=getState();
+  if(dead){drawDead();}
+  else if(chr==='m') drawMale(state,MC[model]);
+  else drawFemale(state,MC[model]);
+  updateUI(state);
+}
+function updateUI(state){
+  const p=getPct(),pct=Math.round(p*100),pal=MC[model];
+  document.getElementById('bar-fill').style.width=pct+'%';
+  document.getElementById('bar-fill').style.background=p<0.3?pal.shirtH:p<0.6?pal.shirt:p<0.85?pal.shirtD:'#E24B4A';
+  document.getElementById('pct').textContent=pct+'%';
+  document.getElementById('sv-m').textContent=model.charAt(0).toUpperCase()+model.slice(1);
+  document.getElementById('sv-t').textContent=tokens>999?Math.round(tokens/100)/10+'k':tokens;
+  document.getElementById('sv-io').textContent=(inTok>999?Math.round(inTok/100)/10+'k':inTok)+' / '+(outTok>999?Math.round(outTok/100)/10+'k':outTok);
+  document.getElementById('sv-c').textContent=msgs;
+  const emojis={easy:'😊',moderate:'😤',struggle:'😫',critical:'🔴',dead:'💀'};
+  const labels={easy:'Ready to lift! 💪',moderate:'Feeling the burn... 😤',struggle:'Struggling hard! 😫',critical:'CRITICAL! 🔴',dead:'Overloaded! Revive 💊'};
+  document.getElementById('state-badge').textContent=labels[state];
+  document.getElementById('app').className=state==='critical'?'crit':'';
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CONTROLS
+// ═══════════════════════════════════════════════════════════════
+function setModel(m){
+  model=m;window.claudeApp.setModel(m);
+  const ids={haiku:'mb-h',sonnet:'mb-s',opus:'mb-o'};
+  Object.entries(ids).forEach(([k,id])=>{
+    const b=document.getElementById(id),p=MC[k];
+    if(k===m){b.style.background=p.btnBg;b.style.color=p.btnC;b.style.borderColor=p.btnB;b.style.borderWidth='2px';}
+    else{b.style.background='transparent';b.style.color='#8888aa';b.style.borderColor='#2a2a4a';b.style.borderWidth='1.5px';}
+  });
+  frame();
+}
+function setChar(c){
+  chr=c;
+  document.getElementById('gm').className='gbtn'+(c==='m'?' on':'');
+  document.getElementById('gf').className='gbtn'+(c==='f'?' on':'');
+  frame();
+}
+function doReset(){tokens=0;inTok=0;outTok=0;msgs=0;dead=false;tick=0;window.claudeApp.resetSession();frame();}
+
+function copyCmd(){
+  // User clicks → we create a text selection fallback
+  const cmd='set ANTHROPIC_BASE_URL=http://127.0.0.1:7891 && claude';
+  const el=document.createElement('textarea');el.value=cmd;document.body.appendChild(el);el.select();document.execCommand('copy');document.body.removeChild(el);
+  document.getElementById('launch-text').textContent='✅ Copied! Paste in terminal';
+  setTimeout(()=>{document.getElementById('launch-text').textContent=connected?'🟢 Connected — tracking Claude Code':'Waiting for Claude Code...';},2000);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  DEBUG PANEL
+// ═══════════════════════════════════════════════════════════════
+let debugVisible=false;
+function toggleDebug(){
+  debugVisible=!debugVisible;
+  document.getElementById('debug').className=debugVisible?'show':'';
+}
+function addDebug(msg){
+  debugLogs.push(msg);if(debugLogs.length>50)debugLogs.shift();
+  const el=document.getElementById('debug-log');
+  el.innerHTML=debugLogs.map(l=>`<div class="dline">${l}</div>`).join('');
+  el.scrollTop=el.scrollHeight;
+}
+document.addEventListener('keydown',e=>{if(e.key==='d'||e.key==='D')toggleDebug();});
+
+// ═══════════════════════════════════════════════════════════════
+//  IPC — RECEIVE PROXY DATA
+// ═══════════════════════════════════════════════════════════════
+window.claudeApp.onUsageUpdate((data)=>{
+  connected=true;
+  document.getElementById('launch-dot').className='dot-on';
+  document.getElementById('launch-text').textContent='🟢 Connected — tracking Claude Code';
+
+  // AUTO model switch from proxy detection!
+  if(data.model && data.model !== model){
+    addDebug(`<span class="dkey">MODEL SWITCH:</span> <span class="dval">${model} → ${data.model}</span>`);
+    setModel(data.model);
+  }
+
+  tokens = data.totalTokens || 0;
+  inTok = data.totalInputTokens || 0;
+  outTok = data.totalOutputTokens || 0;
+  msgs = data.messages || 0;
+
+  if(getPct()>=1) dead=true;
+
+  addDebug(`<span class="dkey">USAGE:</span> <span class="dval">+${data.inputTokens||0}in +${data.outputTokens||0}out | total:${tokens} | model:${data.model}</span>`);
+  frame();
+});
+
+window.claudeApp.onReset(()=>{tokens=0;inTok=0;outTok=0;msgs=0;dead=false;tick=0;frame();});
+window.claudeApp.onDebugLog((msg)=>{addDebug(msg);});
+
+// ═══════════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════════
+setModel('sonnet');
+setChar('m');
+frame();
+timer=setInterval(frame,80);
+</script>
+</body>
+</html>
