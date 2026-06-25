@@ -53,20 +53,23 @@ function startProxy() {
         method: clientReq.method,
         headers: headers
       }, (proxyRes) => {
-        let responseBody = '';
+        // Forward status + headers before any body data
+        const fwdHeaders = { ...proxyRes.headers };
+        delete fwdHeaders['transfer-encoding'];
+        delete fwdHeaders['content-length'];
+        clientRes.writeHead(proxyRes.statusCode, fwdHeaders);
+
+        const chunks = [];
 
         proxyRes.on('data', chunk => {
-          responseBody += chunk;
-          // Stream chunks back to Claude Code immediately
+          chunks.push(chunk);
           clientRes.write(chunk);
         });
 
         proxyRes.on('end', () => {
+          const responseBody = Buffer.concat(chunks).toString('utf8');
           // ── Extract tokens from response ──
           try {
-            // Handle streaming vs non-streaming responses
-            // For non-streaming, parse the full JSON
-            // For streaming, look for the final message_stop event
             let usage = null;
             let responseModel = detectedModel;
 
@@ -145,11 +148,6 @@ function startProxy() {
         });
       });
 
-      // ── Forward response headers ──
-      proxyReq.on('response', (proxyRes) => {
-        clientRes.writeHead(proxyRes.statusCode, proxyRes.headers);
-      });
-
       proxyReq.on('error', (err) => {
         log(`[PROXY] ❌ Forward error: ${err.message}`);
         clientRes.writeHead(502, { 'Content-Type': 'application/json' });
@@ -225,8 +223,20 @@ function createWindow() {
 }
 
 // ── Tray ───────────────────────────────────────────────────────
+function makeTrayIcon() {
+  const size = 16;
+  const buf = Buffer.alloc(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    buf[i * 4]     = 239; // R
+    buf[i * 4 + 1] = 159; // G
+    buf[i * 4 + 2] =  39; // B
+    buf[i * 4 + 3] = 255; // A
+  }
+  return nativeImage.createFromBuffer(buf, { width: size, height: size });
+}
+
 function createTray() {
-  const icon = nativeImage.createEmpty();
+  const icon = makeTrayIcon();
   tray = new Tray(icon);
 
   const updateMenu = () => Menu.buildFromTemplate([
