@@ -378,6 +378,7 @@ setModel('sonnet');
 setChar('m');
 frame();
 timer=setInterval(frame,80);
+window.addEventListener('beforeunload',()=>clearInterval(timer));
 </script>
 </body>
 </html>

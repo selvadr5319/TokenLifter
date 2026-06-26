@@ -5,6 +5,7 @@ const https = require('https');
 
 let mainWindow;
 let tray;
+let trayInterval;
 let proxyServer;
 
 // ── Usage state ────────────────────────────────────────────────
@@ -24,6 +25,11 @@ const ANTHROPIC_HOST = 'api.anthropic.com';
 function startProxy() {
   proxyServer = http.createServer((clientReq, clientRes) => {
     let requestBody = '';
+
+    clientReq.on('error', (err) => {
+      log(`[PROXY] ❌ Client request error: ${err.message}`);
+      clientReq.destroy();
+    });
 
     clientReq.on('data', chunk => { requestBody += chunk; });
 
@@ -58,6 +64,12 @@ function startProxy() {
         delete fwdHeaders['transfer-encoding'];
         delete fwdHeaders['content-length'];
         clientRes.writeHead(proxyRes.statusCode, fwdHeaders);
+
+        proxyRes.on('error', (err) => {
+          log(`[PROXY] ❌ Response stream error: ${err.message}`);
+          proxyRes.destroy();
+          if (!clientRes.writableEnded) clientRes.end();
+        });
 
         const chunks = [];
 
@@ -150,8 +162,13 @@ function startProxy() {
 
       proxyReq.on('error', (err) => {
         log(`[PROXY] ❌ Forward error: ${err.message}`);
-        clientRes.writeHead(502, { 'Content-Type': 'application/json' });
-        clientRes.end(JSON.stringify({ error: 'Proxy error', detail: err.message }));
+        proxyReq.destroy();
+        if (!clientRes.headersSent) {
+          clientRes.writeHead(502, { 'Content-Type': 'application/json' });
+        }
+        if (!clientRes.writableEnded) {
+          clientRes.end(JSON.stringify({ error: 'Proxy error', detail: err.message }));
+        }
       });
 
       // Send original request body to Anthropic
@@ -270,8 +287,7 @@ function createTray() {
     mainWindow?.isVisible() ? mainWindow.hide() : mainWindow.show();
   });
 
-  // Refresh menu periodically to show updated token count
-  setInterval(() => { tray.setContextMenu(updateMenu()); }, 5000);
+  trayInterval = setInterval(() => { tray.setContextMenu(updateMenu()); }, 5000);
 }
 
 // ── IPC ────────────────────────────────────────────────────────
@@ -299,5 +315,6 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  if (trayInterval) clearInterval(trayInterval);
   if (proxyServer) proxyServer.close();
 });
